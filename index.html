@@ -1,0 +1,634 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>UDAL: Simulador Empresarial Jurídico</title>
+    
+    <script crossorigin src="https://unpkg.com/react@18/umd/react.development.js"></script>
+    <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.development.js"></script>
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@400;700;900&family=Playfair+Display:ital,wght@0,400;0,700;1,400&family=Courier+Prime&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
+
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        udal: {
+                            navy: '#002060',
+                            red: '#8B0000',
+                            gold: '#D4AF37',
+                            cream: '#F5F5DC',
+                            dark: '#1a1a1a'
+                        }
+                    },
+                    fontFamily: {
+                        cinzel: ['Cinzel', 'serif'],
+                        playfair: ['Playfair Display', 'serif'],
+                        courier: ['Courier Prime', 'monospace'],
+                    },
+                    animation: {
+                        'pulse-fast': 'pulse 1s cubic-bezier(0.4, 0, 0.6, 1) infinite',
+                    }
+                }
+            }
+        }
+    </script>
+
+    <style>
+        body { background-color: #F3F4F6; }
+        .diploma-bg {
+            background-color: #FdfBF7;
+            background-image: url("data:image/svg+xml,%3Csvg width='60' height='60' viewBox='0 0 60 60' xmlns='http://www.w3.org/2000/svg'%3E%3Cg fill='none' fill-rule='evenodd'%3E%3Cg fill='%23D4AF37' fill-opacity='0.1'%3E%3Cpath d='M36 34v-4h-2v4h-4v2h4v4h2v-4h4v-2h-4zm0-30V0h-2v4h-4v2h4v4h2V6h4V4h-4zM6 34v-4H4v4H0v2h4v4h2v-4h4v-2H6zM6 4V0H4v4H0v2h4v4h2V6h4V4H6z'/%3E%3C/g%3E%3C/g%3E%3C/svg%3E");
+            border: 20px solid #002060;
+            outline: 5px solid #D4AF37;
+            outline-offset: -10px;
+        }
+        .stamp-box {
+            mask-image: url('https://s3-us-west-2.amazonaws.com/s.cdpn.io/8399/grunge.png');
+            -webkit-mask-image: url('https://s3-us-west-2.amazonaws.com/s.cdpn.io/8399/grunge.png');
+            mix-blend-mode: multiply;
+        }
+        @media print {
+            .no-print { display: none !important; }
+            .print-area { display: flex !important; width: 100vw; height: 100vh; position: fixed; top: 0; left: 0; z-index: 9999; align-items: center; justify-content: center; }
+            @page { size: landscape; margin: 0; }
+        }
+    </style>
+</head>
+<body>
+    <div id="root"></div>
+
+    <script type="text/babel">
+        const { useState, useEffect } = React;
+
+        const RULES = {
+            PENAL: { riskHit: 25, moneyHit: 5, riskReward: 15, label: "DERECHO PENAL" },
+            MERCANTIL: { riskHit: 10, moneyHit: 25, riskReward: 10, label: "DERECHO MERCANTIL" },
+            CIVIL: { riskHit: 10, moneyHit: 15, riskReward: 10, label: "DERECHO CIVIL" },
+            LABORAL: { riskHit: 15, moneyHit: 15, riskReward: 10, label: "DERECHO LABORAL" },
+            FISCAL: { riskHit: 20, moneyHit: 20, riskReward: 10, label: "DERECHO FISCAL" },
+            ADMIN: { riskHit: 10, moneyHit: 10, riskReward: 10, label: "DERECHO ADMINISTRATIVO" },
+            CONSTI: { riskHit: 15, moneyHit: 5, riskReward: 15, label: "CONSTITUCIONAL" }
+        };
+
+        const SALVATION_QUESTION = {
+            type: 'CONSTI',
+            title: "RECURSO DE ÚLTIMA INSTANCIA",
+            desc: "CASO: Las autoridades están a punto de clausurar definitivamente tu empresa y congelar tus cuentas por una arbitrariedad inconstitucional. Todo parece perdido. ¿Qué recurso legal interpones para detener el acto de autoridad? // PREGUNTA CONCEPTUAL: ¿Cuál es el medio de control constitucional y protección de Derechos Humanos por excelencia en México?",
+            options: [
+                { text: "Juicio de Amparo", correct: true, feedback: "¡CONCEDIDO! La Suspensión del Acto Reclamado te ha salvado la vida." },
+                { text: "Queja ante Derechos Humanos", correct: false, feedback: "La recomendación no llegó a tiempo. La clausura se ejecutó." },
+                { text: "Apelación Administrativa", correct: false, feedback: "El recurso fue desechado." }
+            ]
+        };
+
+        const RAW_QUESTIONS = [
+            {
+                type: 'CONSTI',
+                title: "Crisis Logística",
+                desc: "CASO: Tu flotilla de reparto está detenida en la frontera estatal. La Guardia Nacional afirma que el Congreso acaba de aprobar una nueva Ley de Movilidad exigiendo permisos federales. ¿A qué Fuente del Derecho corresponde este proceso de creación de normas? // PREGUNTA CONCEPTUAL: ¿Cómo se llama al sujeto individual (ser humano) titular de derechos?",
+                options: [
+                    { text: "Legislación Y Persona Física", correct: true, feedback: "Correcto. Entendiste el origen de la norma y tu calidad de sujeto." },
+                    { text: "Jurisprudencia Y Persona Moral", correct: false, feedback: "Incorrecto." },
+                    { text: "Costumbre Y Sujeto Social", correct: false, feedback: "Incorrecto." }
+                ],
+                goodEnding: "Adaptaste tu logística a la nueva legislación rápidamente, ganando mercado a la competencia lenta.",
+                badEnding: "Tus camiones quedaron varados por meses al ignorar el proceso legislativo vigente."
+            },
+            {
+                type: 'ADMIN',
+                title: "Multa Corporativa",
+                desc: "CASO: PROFECO ha iniciado un procedimiento sancionador contra tu empresa por publicidad engañosa. Recuerda que PROFECO es un ente público distinto a sus empleados. ¿Qué clase de Persona es PROFECO? // PREGUNTA CONCEPTUAL: Fin del derecho que busca el bienestar general de la sociedad.",
+                options: [
+                    { text: "Persona Moral Y Bien Común", correct: true, feedback: "Correcto. Asumes tu responsabilidad como ente moral frente al bienestar social." },
+                    { text: "Persona Física Y Orden Público", correct: false, feedback: "Incorrecto." },
+                    { text: "Autoridad Y Seguridad Jurídica", correct: false, feedback: "Incorrecto." }
+                ],
+                goodEnding: "Corregiste las campañas publicitarias y pagaste la multa, recuperando la confianza del consumidor.",
+                badEnding: "La multa de PROFECO descapitalizó la empresa y la mala reputación hundió las ventas."
+            },
+            {
+                type: 'CIVIL',
+                title: "Firma de Contratos",
+                desc: "CASO: Estás en la sala de juntas a punto de firmar voluntariamente una fusión estratégica con un competidor. ¿Ante qué fenómeno jurídico nos encontramos (Hecho o Acto)? // PREGUNTA CONCEPTUAL: En la Jerarquía Normativa, ¿qué está en la cima junto a la Constitución?",
+                options: [
+                    { text: "Acto Jurídico Y Tratados Internacionales (DDHH)", correct: true, feedback: "Correcto. Tu voluntad crea el negocio. Sabes que los DDHH son supremos." },
+                    { text: "Hecho Jurídico Y Leyes Federales", correct: false, feedback: "Incorrecto." },
+                    { text: "Acto Jurídico Y Reglamentos", correct: false, feedback: "Incorrecto." }
+                ],
+                goodEnding: "La fusión fue un éxito legal y financiero, expandiendo tu imperio.",
+                badEnding: "El contrato estaba viciado y violaba tratados internacionales, anulando la operación millonaria."
+            },
+            {
+                type: 'CIVIL',
+                title: "Desastre Natural",
+                desc: "CASO: Una tormenta eléctrica inusual provoca que un árbol caiga sobre tu almacén principal, destruyendo el inventario. Nadie lo causó. ¿Qué fenómeno jurídico es este? // PREGUNTA CONCEPTUAL: ¿Qué Rama del Derecho regula relaciones entre particulares (iguales)?",
+                options: [
+                    { text: "Hecho Jurídico Y Derecho Privado", correct: true, feedback: "Correcto. Activaste los seguros por el Hecho Jurídico. Es un tema civil (privado)." },
+                    { text: "Acto Jurídico Y Derecho Público", correct: false, feedback: "Incorrecto." },
+                    { text: "Caso Fortuito Y Derecho Penal", correct: false, feedback: "Incorrecto." }
+                ],
+                goodEnding: "La aseguradora pagó gracias a que identificaste correctamente la naturaleza del siniestro.",
+                badEnding: "Intentaste demandar al gobierno por la lluvia y perdiste el derecho a cobrar el seguro privado."
+            },
+            {
+                type: 'PENAL',
+                title: "Sentencia Judicial",
+                desc: "CASO: Un ex-socio te demandó y el Juez acaba de dictar sentencia ordenando el embargo de bienes. El golpe es real. ¿Qué concepto jurídico representa esta materialización de la sanción? // PREGUNTA CONCEPTUAL: La hipótesis normativa ('Si alguien debe...') antes de ocurrir es...",
+                options: [
+                    { text: "Consecuencia de Derecho Y Supuesto Jurídico", correct: true, feedback: "Correcto. Entiendes que la sentencia es la consecuencia de haber caído en el supuesto." },
+                    { text: "Deber Jurídico Y Hecho Jurídico", correct: false, feedback: "Incorrecto." },
+                    { text: "Sanción Y Relación Jurídica", correct: false, feedback: "Incorrecto." }
+                ],
+                goodEnding: "Acataste la sentencia y reestructuraste la deuda, salvando la operación principal.",
+                badEnding: "El embargo se ejecutó con fuerza pública por no entender las consecuencias legales."
+            },
+            {
+                type: 'ADMIN',
+                title: "Expropiación",
+                desc: "CASO: El Gobierno Federal emite un decreto para expropiar los terrenos de tu fábrica para construir un tren. No es una negociación entre iguales. ¿A qué Rama del Derecho pertenece este conflicto? // PREGUNTA CONCEPTUAL: ¿Cuál es el vínculo jurídico que une a acreedor y deudor?",
+                options: [
+                    { text: "Derecho Público Y Relación Jurídica", correct: true, feedback: "Correcto. Es Derecho Público (supra-subordinación). Negocias la indemnización." },
+                    { text: "Derecho Privado Y Supuesto Jurídico", correct: false, feedback: "Incorrecto." },
+                    { text: "Derecho Social Y Obligación", correct: false, feedback: "Incorrecto." }
+                ],
+                goodEnding: "Lograste una indemnización justa gracias a una defensa basada en Derecho Administrativo.",
+                badEnding: "Perdiste los terrenos sin compensación adecuada por tratar al Estado como un particular."
+            },
+            {
+                type: 'CONSTI',
+                title: "Interpretación Legal",
+                desc: "CASO: Tus abogados dicen que la ley es ambigua, pero que la Suprema Corte ya ha resuelto 5 casos idénticos a tu favor. ¿Qué Fuente del Derecho invocan tus abogados? // PREGUNTA CONCEPTUAL: ¿Qué concepto distingue los diferentes significados de la palabra Derecho (Objetivo/Subjetivo)?",
+                options: [
+                    { text: "Jurisprudencia Y Acepciones del Derecho", correct: true, feedback: "Correcto. Invocaste la Jurisprudencia obligatoria y ganaste." },
+                    { text: "Doctrina Y Fuentes del Derecho", correct: false, feedback: "Incorrecto." },
+                    { text: "Legislación Y Disciplinas", correct: false, feedback: "Incorrecto." }
+                ],
+                goodEnding: "El tribunal falló a tu favor obligado por la Jurisprudencia que presentaste.",
+                badEnding: "Ignoraste los precedentes judiciales y el juez falló en tu contra."
+            },
+            {
+                type: 'ADMIN',
+                title: "Emergencia Sanitaria",
+                desc: "CASO: Se declara pandemia. El gobierno ordena cerrar tu negocio temporalmente para evitar contagios, priorizando la salud colectiva sobre tu ganancia. ¿Qué Fin del Derecho justifica esta medida? // PREGUNTA CONCEPTUAL: Jueces, abogados y partes se agrupan bajo el concepto de...",
+                options: [
+                    { text: "Orden Público Y Actores Jurídicos", correct: true, feedback: "Correcto. Acatas por Orden Público. Tus abogados (actores jurídicos) gestionan los apoyos." },
+                    { text: "Justicia Y Personas Morales", correct: false, feedback: "Incorrecto." },
+                    { text: "Seguridad Jurídica Y Autoridades", correct: false, feedback: "Incorrecto." }
+                ],
+                goodEnding: "Sobreviviste al cierre forzoso entendiendo que el Orden Público prima sobre el interés particular.",
+                badEnding: "Abriste ilegalmente durante la pandemia, fuiste clausurado y multado permanentemente."
+            },
+            {
+                type: 'PENAL',
+                title: "Delitos del Pasado",
+                desc: "CASO: Encuentras documentos viejos que prueban un fraude de los dueños anteriores en 1990. Sirven para entender el contexto. ¿Qué tipo de Fuente del Derecho es un documento antiguo no vigente? // PREGUNTA CONCEPTUAL: Disciplina que estudia delitos y penas.",
+                options: [
+                    { text: "Fuente Histórica Y Derecho Penal", correct: true, feedback: "Correcto. Usas la fuente histórica para deslindar responsabilidades penales." },
+                    { text: "Fuente Real Y Derecho Civil", correct: false, feedback: "Incorrecto." },
+                    { text: "Fuente Formal Y Derecho Constitucional", correct: false, feedback: "Incorrecto." }
+                ],
+                goodEnding: "Te deslindaste exitosamente de los crímenes pasados mediante un análisis penal histórico.",
+                badEnding: "Fuiste vinculado a proceso por fraudes antiguos al no saber distinguir la vigencia de la ley."
+            },
+            {
+                type: 'CIVIL',
+                title: "Cobranza Efectiva",
+                desc: "CASO: Tienes facturas por cobrar. Tienes la facultad legal de exigir el pago, pero necesitas que la norma se cumpla realmente. ¿Qué acepción del derecho se refiere a la norma que es eficaz y se cumple? // PREGUNTA CONCEPTUAL: ¿Cómo se llama la facultad (poder) que tienes tú para exigir algo?",
+                options: [
+                    { text: "Derecho Positivo Y Derecho Subjetivo", correct: true, feedback: "Correcto. Ejerciste tu Derecho Subjetivo y lograste que el Derecho fuera Positivo (eficaz)." },
+                    { text: "Derecho Vigente Y Deber Jurídico", correct: false, feedback: "Incorrecto." },
+                    { text: "Derecho Natural Y Derecho Objetivo", correct: false, feedback: "Incorrecto." }
+                ],
+                goodEnding: "Recuperaste la cartera vencida haciendo valer tus facultades legales.",
+                badEnding: "Tus facturas prescribieron porque nunca ejerciste tu derecho subjetivo de cobro."
+            },
+            {
+                type: 'CONSTI',
+                title: "Trata de Personas",
+                desc: "CASO: Descubres que una agencia de outsourcing retiene los pasaportes de sus trabajadores. Esto viola la prohibición de esclavitud del Art. 1. ¿Cómo se llama a la Fuente del Derecho basada en la práctica repetida (que NO aplica aquí)? // PREGUNTA CONCEPTUAL: ¿El Art. 1 Constitucional protege la libertad o la propiedad?",
+                options: [
+                    { text: "Costumbre Y Libertad", correct: true, feedback: "Correcto. La costumbre no puede ir contra la ley. Art 1 protege libertad." },
+                    { text: "Jurisprudencia Y Igualdad", correct: false, feedback: "Incorrecto." },
+                    { text: "Legislación Y Petición", correct: false, feedback: "Incorrecto." }
+                ],
+                goodEnding: "Denunciaste a la agencia de outsourcing, evitando ser cómplice de esclavitud moderna.",
+                badEnding: "Fuiste acusado de complicidad en trata de personas por tolerar la retención de documentos."
+            },
+            {
+                type: 'CONSTI',
+                title: "Educación Corporativa",
+                desc: "CASO: Quieres abrir una escuela de capacitación interna. La ley dice que debe ser laica (Art. 3), pero tú quieres imponer rezos. ¿Qué norma prevalece en este conflicto de jerarquía? // PREGUNTA CONCEPTUAL: ¿El Art. 3 regula la Salud o la Educación?",
+                options: [
+                    { text: "La Constitución Y Educación", correct: true, feedback: "Correcto. Respetas el Art 3. La Constitución está por encima de tus reglas internas." },
+                    { text: "La Ley Federal Y Culto", correct: false, feedback: "Incorrecto." },
+                    { text: "Los Tratados Y Salud", correct: false, feedback: "Incorrecto." }
+                ],
+                goodEnding: "Tu centro de capacitación fue certificado oficialmente por cumplir los preceptos constitucionales.",
+                badEnding: "La Secretaría de Educación clausuró tu centro por imponer doctrinas religiosas."
+            },
+            {
+                type: 'CONSTI',
+                title: "Igualdad Salarial",
+                desc: "CASO: En tu nómina, los hombres ganan 20% más que las mujeres por el mismo puesto, violando el Art. 4. ¿Qué concepto define la aptitud de TODOS (hombres y mujeres) para tener derechos? // PREGUNTA CONCEPTUAL: ¿El Art. 4 garantiza Igualdad o Libertad de Imprenta?",
+                options: [
+                    { text: "Capacidad de Goce Y Igualdad", correct: true, feedback: "Correcto. Corriges la nómina (Art 4). Todos tienen la misma Capacidad de Goce." },
+                    { text: "Capacidad de Ejercicio Y Expresión", correct: false, feedback: "Incorrecto." },
+                    { text: "Personalidad Jurídica Y Vivienda", correct: false, feedback: "Incorrecto." }
+                ],
+                goodEnding: "Evitaste una demanda masiva por discriminación nivelando los salarios.",
+                badEnding: "El sindicato te demandó por discriminación de género, costando millones en indemnizaciones."
+            },
+            {
+                type: 'LABORAL',
+                title: "Libertad Profesional",
+                desc: "CASO: Un empleado renuncia para irse con la competencia. Quieres impedírselo, pero el Art. 5 protege su libertad. Su renuncia voluntaria, ¿es un Hecho o un Acto Jurídico? // PREGUNTA CONCEPTUAL: ¿El Art. 5 protege la Libertad de Trabajo o de Tránsito?",
+                options: [
+                    { text: "Acto Jurídico Y Libertad de Trabajo", correct: true, feedback: "Correcto. No puedes impedirle trabajar (Art 5). Su renuncia es un Acto Jurídico voluntario." },
+                    { text: "Hecho Jurídico Y Tránsito", correct: false, feedback: "Incorrecto." },
+                    { text: "Caso Fortuito Y Educación", correct: false, feedback: "Incorrecto." }
+                ],
+                goodEnding: "Dejaste ir al empleado, protegiendo la imagen de la empresa y respetando la libertad de trabajo.",
+                badEnding: "Fuiste multado por boletinar a un ex-empleado, violando su derecho constitucional."
+            },
+            {
+                type: 'CONSTI',
+                title: "Censura Interna",
+                desc: "CASO: Un grupo de empleados publica críticas en un blog. Quieres demandarlos, pero el Art. 6 protege su expresión. Cuando ellos dicen 'tengo derecho a opinar', ¿usan el sentido Subjetivo u Objetivo? // PREGUNTA CONCEPTUAL: ¿El Art. 6 garantiza el Acceso a la Información o a las Armas?",
+                options: [
+                    { text: "Derecho Subjetivo Y Información/Expresión", correct: true, feedback: "Correcto. Respetas el Art 6. Ellos ejercen su Derecho Subjetivo." },
+                    { text: "Derecho Objetivo Y Petición", correct: false, feedback: "Incorrecto." },
+                    { text: "Derecho Adjetivo Y Culto", correct: false, feedback: "Incorrecto." }
+                ],
+                goodEnding: "Abriste canales de diálogo interno en lugar de censurar, mejorando el clima laboral.",
+                badEnding: "Tu demanda por difamación fracasó y el efecto Streisand arruinó tu imagen pública."
+            },
+            {
+                type: 'ADMIN',
+                title: "Trámites Municipales",
+                desc: "CASO: Solicitas una licencia por escrito (Art. 8) y no te contestan. ¿Qué característica de la norma te permite obligar a la autoridad a cumplir o responder (incluso con fuerza judicial)? // PREGUNTA CONCEPTUAL: ¿El Art. 8 regula el Derecho de Petición o de Asociación?",
+                options: [
+                    { text: "Coercibilidad Y Petición", correct: true, feedback: "Correcto. Exiges respuesta basada en el Art 8. El derecho es Coercible." },
+                    { text: "Bilateralidad Y Asociación", correct: false, feedback: "Incorrecto." },
+                    { text: "Incoercibilidad Y Tránsito", correct: false, feedback: "Incorrecto." }
+                ],
+                goodEnding: "Obtuviste la licencia por 'Afirmativa Ficta' al hacer valer tu derecho de petición.",
+                badEnding: "Operaste sin licencia esperando respuesta y fuiste clausurado por omiso."
+            },
+            {
+                type: 'MERCANTIL',
+                title: "Creación de Filial",
+                desc: "CASO: Te reúnes con socios para crear una S.A. de C.V. bajo el amparo del Art. 9. ¿Qué tipo de Persona jurídica nace de este acto de asociación? // PREGUNTA CONCEPTUAL: ¿El Art. 9 protege la Libertad de Asociación o de Imprenta?",
+                options: [
+                    { text: "Persona Moral Y Asociación", correct: true, feedback: "Correcto. Ejercen libertad de asociación (Art 9). Crean una Persona Moral." },
+                    { text: "Persona Física Y Reunión", correct: false, feedback: "Incorrecto." },
+                    { text: "Autoridad Y Tránsito", correct: false, feedback: "Incorrecto." }
+                ],
+                goodEnding: "La nueva sociedad se constituyó legalmente, blindando el patrimonio personal de los socios.",
+                badEnding: "La sociedad fue irregular por fallas en el acta constitutiva, arriesgando tu patrimonio personal."
+            },
+            {
+                type: 'PENAL',
+                title: "Seguridad Privada",
+                desc: "CASO: Un guardia de tu empresa dispara a un intruso desarmado que huía. El Art. 10 permite posesión, no homicidio. Al haber intención de dañar, ¿es un Hecho o un Acto Ilícito (Delito)? // PREGUNTA CONCEPTUAL: ¿El Art. 10 permite la Posesión de Armas o de Drogas?",
+                options: [
+                    { text: "Acto Ilícito (Delito) Y Armas", correct: true, feedback: "Correcto. El Art 10 permite posesión, no abuso. Es un Delito (exceso de legítima defensa)." },
+                    { text: "Cuasidelito Y Guerra", correct: false, feedback: "Incorrecto." },
+                    { text: "Hecho Natural Y Seguridad", correct: false, feedback: "Incorrecto." }
+                ],
+                goodEnding: "Tu estricto protocolo de uso de fuerza evitó cargos criminales contra la empresa.",
+                badEnding: "La empresa enfrenta cargos por homicidio imprudencial al no regular a su seguridad privada."
+            },
+            {
+                type: 'CONSTI',
+                title: "Logística Nacional",
+                desc: "CASO: Un gobernador cobra 'peaje' a tus camiones por cruzar su estado, violando el libre tránsito del Art. 11. Al defenderte de la autoridad, ¿ejerces Derecho Público o Privado? // PREGUNTA CONCEPTUAL: ¿El Art. 11 protege la Libertad de Tránsito o de Cátedra?",
+                options: [
+                    { text: "Derecho Público Y Tránsito", correct: true, feedback: "Correcto. Es inconstitucional (Art 11). Es Derecho Público defenderse del Estado." },
+                    { text: "Derecho Privado Y Vivienda", correct: false, feedback: "Incorrecto." },
+                    { text: "Derecho Mercantil Y Inmigración", correct: false, feedback: "Incorrecto." }
+                ],
+                goodEnding: "Ganaste el Amparo contra el cobro ilegal, garantizando el libre tránsito de tus mercancías.",
+                badEnding: "Pagaste el peaje ilegal, aumentando tus costos y fomentando la corrupción local."
+            },
+            {
+                type: 'CONSTI',
+                title: "Títulos y Honores",
+                desc: "CASO: Un socio exige ser llamado 'Barón' en los contratos. El Art. 12 prohíbe títulos de nobleza. ¿Qué fin del derecho persigue esta prohibición (Libertad o Igualdad)? // PREGUNTA CONCEPTUAL: ¿El Art. 12 prohíbe los Títulos de Nobleza o los Monopolios?",
+                options: [
+                    { text: "Igualdad Jurídica Y Títulos de Nobleza", correct: true, feedback: "Correcto. En México no hay nobleza (Art 12). Se busca Igualdad." },
+                    { text: "Libertad Y Honores", correct: false, feedback: "Incorrecto." },
+                    { text: "Seguridad Y Privilegios", correct: false, feedback: "Incorrecto." }
+                ],
+                goodEnding: "El contrato se firmó respetando la legislación mexicana, sin cláusulas de privilegio nulas.",
+                badEnding: "El contrato fue invalidado por incluir reconocimientos de nobleza prohibidos por la Constitución."
+            }
+        ];
+
+        // --- UTILIDADES ---
+        const shuffleArray = (array) => [...array].sort(() => Math.random() - 0.5);
+
+        // --- COMPONENTES ---
+
+        const Intro = ({ onStart }) => {
+            const [name, setName] = useState("");
+            return (
+                <div className="min-h-screen flex items-center justify-center p-4 bg-udal-navy">
+                    <div className="bg-white p-8 rounded-lg shadow-2xl max-w-2xl w-full text-center border-4 border-udal-gold">
+                        <h1 className="text-4xl md:text-5xl font-cinzel font-bold text-udal-navy mb-2">SIMULADOR EMPRESARIAL</h1>
+                        <h2 className="text-xl font-playfair italic text-gray-600 mb-6">Toma de Decisiones Jurídicas</h2>
+                        <div className="bg-blue-50 text-left p-4 rounded mb-6 text-sm font-sans border-l-4 border-udal-navy">
+                            <p className="mb-2"><strong>OBJETIVO:</strong> Sobrevivir a 20 situaciones legales críticas.</p>
+                            <ul className="list-disc pl-5 space-y-1">
+                                <li>Capital Inicial: <strong>$100,000 USD</strong>.</li>
+                                <li>Riesgo Legal Inicial: <strong>50%</strong>.</li>
+                                <li><strong>Reactivos Dobles:</strong> Analiza el Caso y responde la Pregunta Conceptual asociada.</li>
+                                <li>Si el dinero llega a 0 o el riesgo a 100, entrarás en <strong>Muerte Súbita</strong> (Una oportunidad).</li>
+                            </ul>
+                        </div>
+                        <input type="text" placeholder="Nombre del Director General" className="w-full p-3 border-2 border-gray-300 rounded mb-4 font-playfair text-lg text-center focus:border-udal-navy outline-none" value={name} onChange={(e) => setName(e.target.value)} />
+                        <button onClick={() => name.trim() && onStart(name)} disabled={!name.trim()} className="w-full bg-udal-navy text-white font-cinzel py-4 rounded hover:bg-opacity-90 transition disabled:opacity-50 disabled:cursor-not-allowed text-xl">ASUMIR DIRECCIÓN</button>
+                    </div>
+                </div>
+            );
+        };
+
+        const Game = ({ stats, question, onAnswer, progress, totalQuestions, isSalvation }) => {
+            const rule = RULES[question.type] || RULES.CIVIL;
+            const [caso, concepto] = question.desc.split('//');
+
+            const getPressurePhrase = (money, risk, isSalvation) => {
+                if (isSalvation) return "¡ALERTA MÁXIMA! ÚLTIMA OPORTUNIDAD";
+                if (money <= 20 || risk >= 80) return "BANCARROTA TÉCNICA INMINENTE";
+                if (money <= 50 || risk >= 60) return "AUDITORÍA FISCAL EN PROCESO";
+                if (money < 80 || risk > 40) return "RUMORES DE DEMANDA COLECTIVA";
+                return "EMPRESA ESTABLE Y PRÓSPERA";
+            };
+
+            const headerColor = isSalvation ? "bg-red-700 animate-pulse" : (stats.money <= 30 || stats.risk >= 70 ? "bg-red-900" : "bg-udal-navy");
+            const phrase = getPressurePhrase(stats.money, stats.risk, isSalvation);
+
+            return (
+                <div className={`min-h-screen flex flex-col items-center p-4 transition-colors duration-500 ${isSalvation ? 'bg-red-50' : 'bg-gray-100'}`}>
+                    <div className={`w-full max-w-4xl ${headerColor} text-white p-4 rounded-b-lg shadow-lg flex flex-col md:flex-row justify-between items-center mb-6 sticky top-0 z-20 border-b-4 border-udal-gold transition-colors duration-500`}>
+                        <div className="text-lg md:text-xl font-cinzel font-bold tracking-wider text-center md:text-left animate-pulse-fast">{phrase}</div>
+                        <div className="flex gap-6 font-courier font-bold text-lg mt-2 md:mt-0">
+                            <div className={`flex items-center gap-2 ${stats.money < 30 ? 'text-red-300' : 'text-green-400'}`}>
+                                <span>CAPITAL:</span><span>${stats.money}k</span>
+                            </div>
+                            <div className={`flex items-center gap-2 ${stats.risk > 70 ? 'text-red-300' : 'text-blue-300'}`}>
+                                <span>RIESGO:</span><span>{stats.risk}%</span>
+                            </div>
+                        </div>
+                    </div>
+
+                    {!isSalvation && (
+                        <div className="w-full max-w-3xl mb-6 bg-gray-300 rounded-full h-4 border border-gray-400">
+                            <div className="bg-udal-gold h-4 rounded-full transition-all duration-700 ease-out" style={{ width: `${(progress / totalQuestions) * 100}%` }}></div>
+                            <div className="text-right text-xs text-gray-600 mt-1 font-mono">Avance: {Math.round((progress / totalQuestions) * 100)}%</div>
+                        </div>
+                    )}
+
+                    <div className={`w-full max-w-3xl bg-white p-8 rounded shadow-xl border-t-8 ${isSalvation ? 'border-red-600' : 'border-udal-navy'}`}>
+                        <div className="bg-gray-50 border border-gray-300 p-2 rounded mb-6 text-xs text-center font-courier text-gray-600 flex justify-between px-4">
+                            <span><strong>{isSalvation ? "PREGUNTA DE SALVACIÓN" : `PREGUNTA ${progress + 1} / ${totalQuestions}`}</strong></span>
+                            {!isSalvation && <span>RIESGO: <strong className="text-red-700">+{rule.riskHit}%</strong> / RECOMPENSA: <strong className="text-green-700">-{rule.riskReward}%</strong></span>}
+                        </div>
+
+                        <h2 className="text-2xl font-playfair font-bold text-gray-800 mb-4 uppercase">{question.title}</h2>
+                        <div className="text-lg text-gray-800 mb-8 leading-relaxed">
+                            <p className="mb-4 font-medium border-l-4 border-udal-navy pl-4 py-2 bg-blue-50 text-udal-navy">{caso}</p>
+                            <p className="text-gray-600 italic border-t pt-4"><span className="font-bold text-gray-500 text-sm block mb-1">PREGUNTA CONCEPTUAL:</span>{concepto}</p>
+                        </div>
+                        <div className="space-y-4">
+                            {question.options.map((opt, i) => (
+                                <button key={i} onClick={() => onAnswer(opt)} className="w-full text-left p-5 border-2 border-gray-200 rounded-lg hover:border-udal-gold hover:bg-yellow-50 transition font-serif text-gray-800 flex items-center gap-4 group">
+                                    <span className="bg-gray-200 text-gray-700 group-hover:bg-udal-gold group-hover:text-white w-8 h-8 flex items-center justify-center rounded-full font-bold transition-colors">{String.fromCharCode(65+i)}</span>
+                                    <span className="flex-1">{opt.text}</span>
+                                </button>
+                            ))}
+                        </div>
+                    </div>
+                </div>
+            );
+        };
+
+        const Certificate = ({ stats, studentName, endingText, passed, history }) => {
+            const title = "CONSTANCIA ACADÉMICA";
+            const finalScore = Math.round((stats.money + (100 - stats.risk)) / 2);
+            const waText = `*Simulador UDAL - Resultados Finales*%0A%0A*Alumno:* ${studentName}%0A*Estatus:* ${passed ? 'APROBADO' : 'NO APROBADO'}%0A*Capital Final:* $${stats.money}k%0A*Riesgo Final:* ${stats.risk}%%0A*Nota:* ${endingText}`;
+            const waLink = `https://wa.me/522221158614?text=${waText}`;
+
+            return (
+                <div className="min-h-screen flex flex-col items-center justify-center bg-gray-200 p-0 md:p-4 pb-20">
+                    <div className="print-area bg-white w-full max-w-5xl h-auto aspect-[1.4] p-10 relative shadow-2xl diploma-bg flex flex-col items-center justify-center text-center">
+                        <div className="absolute top-4 left-4 w-16 h-16 border-t-4 border-l-4 border-udal-navy"></div>
+                        <div className="absolute top-4 right-4 w-16 h-16 border-t-4 border-r-4 border-udal-navy"></div>
+                        <div className="absolute bottom-4 left-4 w-16 h-16 border-b-4 border-l-4 border-udal-navy"></div>
+                        <div className="absolute bottom-4 right-4 w-16 h-16 border-b-4 border-r-4 border-udal-navy"></div>
+
+                        <div className="mb-2">
+                            <h1 className="text-5xl md:text-6xl font-cinzel font-bold text-udal-navy tracking-widest mb-1">UDAL</h1>
+                            <div className="h-1 w-32 bg-udal-gold mx-auto mb-2"></div>
+                        </div>
+
+                        <h2 className="text-lg font-cinzel font-bold text-gray-700">DIRECCIÓN ACADÉMICA</h2>
+                        <h3 className="text-sm font-courier uppercase tracking-widest text-gray-500 mb-6">Licenciatura en Negocios Internacionales</h3>
+                        <h3 className={`text-4xl font-playfair font-bold text-black mb-6 uppercase`}>{title}</h3>
+                        <p className="text-lg font-serif text-gray-600 mb-2">Se extiende a:</p>
+                        <p className="text-4xl font-cursive font-bold text-udal-navy mb-6 border-b-2 border-gray-300 inline-block px-10 pb-2">{studentName}</p>
+                        <p className="text-xl font-serif text-gray-800 max-w-4xl mx-auto mb-4 leading-loose">
+                            Otorgo reconocimiento y certifico <strong className={passed ? "text-udal-navy" : "text-red-800"}>{passed ? "APROBACIÓN" : "NO APROBACIÓN"}</strong> de la materia en Introducción al Derecho.
+                        </p>
+                        <p className="font-bold text-gray-800 mb-8">Puebla, Puebla a 15 de Diciembre de 2025</p>
+
+                        <div className="bg-gray-50 p-4 border-l-4 border-gray-400 text-left max-w-3xl mx-auto mb-8 italic text-gray-600 text-sm">
+                            <strong>Nota del Auditor:</strong> {endingText}
+                        </div>
+
+                        <div className="relative mt-8 mb-4">
+                            <div className="h-px w-64 bg-black mx-auto mb-2"></div>
+                            <p className="font-cinzel font-bold text-udal-navy text-lg">Dr. Julio C. G. Quintero</p>
+                            <p className="text-xs text-gray-500">Catedrático Titular</p>
+                            <div className={`absolute -top-10 left-1/2 transform -translate-x-1/2 -rotate-12 border-4 ${passed ? 'border-green-600 text-green-600' : 'border-red-600 text-red-600'} rounded-full p-2 w-40 h-40 flex items-center justify-center opacity-80 stamp-box font-bold text-2xl uppercase tracking-widest pointer-events-none`}>{passed ? "APROBADO" : "REPROBADO"}</div>
+                        </div>
+                        <div className="absolute bottom-6 right-10 text-right"><p className="text-[10px] text-gray-400 font-mono">Folio: {Math.floor(Math.random() * 90000) + 10000}</p></div>
+                    </div>
+
+                    <div className="no-print w-full max-w-5xl mt-10 bg-white p-6 rounded shadow-lg">
+                        <h3 className="text-xl font-bold text-udal-navy mb-4 border-b pb-2">Desglose de Resultados</h3>
+                        <div className="overflow-x-auto">
+                            <table className="min-w-full text-sm text-left text-gray-500">
+                                <thead className="text-xs text-gray-700 uppercase bg-gray-50">
+                                    <tr><th className="px-6 py-3">#</th><th className="px-6 py-3">Caso / Tema</th><th className="px-6 py-3">Resultado</th></tr>
+                                </thead>
+                                <tbody>
+                                    {history.map((item, index) => (
+                                        <tr key={index} className="bg-white border-b">
+                                            <td className="px-6 py-4">{index + 1}</td>
+                                            <td className="px-6 py-4 font-medium text-gray-900 whitespace-nowrap overflow-hidden text-ellipsis max-w-xs">{item.title}</td>
+                                            <td className="px-6 py-4">{item.correct ? <span className="text-green-600 font-bold"><i className="fas fa-check"></i> Correcto</span> : <span className="text-red-600 font-bold"><i className="fas fa-times"></i> Incorrecto</span>}</td>
+                                        </tr>
+                                    ))}
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+
+                    <div className="fixed bottom-4 right-4 flex gap-4 no-print z-50">
+                        <a href={waLink} target="_blank" className="bg-green-600 text-white px-6 py-3 rounded shadow hover:bg-green-700 font-bold flex items-center gap-2">
+                            <svg className="w-5 h-5" fill="currentColor" viewBox="0 0 24 24"><path d="M.057 24l1.687-6.163c-1.041-1.804-1.588-3.849-1.587-5.946.003-6.556 5.338-11.891 11.893-11.891 3.181.001 6.167 1.24 8.413 3.488 2.245 2.248 3.481 5.236 3.48 8.414-.003 6.557-5.338 11.892-11.893 11.892-1.99-.001-3.951-.5-5.688-1.448l-6.305 1.654zm6.597-3.807c1.676.995 3.276 1.591 5.392 1.592 5.448 0 9.886-4.434 9.889-9.885.002-5.462-4.415-9.89-9.881-9.892-5.452 0-9.887 4.434-9.889 9.884-.001 2.225.651 3.891 1.746 5.634l-.999 3.648 3.742-.981zm11.387-5.464c-.074-.124-.272-.198-.57-.347-.297-.149-1.758-.868-2.031-.967-.272-.099-.47-.149-.669.149-.198.297-.768.967-.941 1.165-.173.198-.347.223-.644.074-.297-.149-1.255-.462-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.297-.347.446-.521.151-.172.2-.296.3-.495.099-.198.05-.372-.025-.521-.075-.148-.669-1.611-.916-2.206-.242-.579-.487-.501-.669-.51l-.57-.01c-.198 0-.52.074-.792.372s-1.04 1.016-1.04 2.479 1.065 2.876 1.213 3.074c.149.198 2.095 3.2 5.076 4.487.709.306 1.263.489 1.694.626.712.226 1.36.194 1.872.118.571-.085 1.758-.719 2.006-1.413.248-.695.248-1.29.173-1.414z"/></svg>
+                            Enviar a Dr. Julio
+                        </a>
+                        <button onClick={() => window.print()} className="bg-udal-navy text-white px-6 py-3 rounded shadow hover:bg-blue-900 font-bold">Imprimir PDF</button>
+                        <button onClick={() => window.location.reload()} className="bg-white text-udal-navy px-6 py-3 rounded shadow hover:bg-gray-100 font-bold">Reiniciar</button>
+                    </div>
+                </div>
+            );
+        };
+
+        const App = () => {
+            const [view, setView] = useState('intro');
+            const [studentName, setStudentName] = useState("");
+            const [stats, setStats] = useState({ money: 100, risk: 50 });
+            const [questions, setQuestions] = useState([]);
+            const [currentIndex, setCurrentIndex] = useState(0);
+            const [endingText, setEndingText] = useState("");
+            const [passed, setPassed] = useState(false);
+            const [isSalvation, setIsSalvation] = useState(false);
+            const [fatalEndingText, setFatalEndingText] = useState(""); 
+            const [history, setHistory] = useState([]); 
+            const [salvationUsed, setSalvationUsed] = useState(false); // Flag para uso único
+
+            const startGame = (name) => {
+                setStudentName(name);
+                let shuffledQuestions = shuffleArray(RAW_QUESTIONS);
+                shuffledQuestions = shuffledQuestions.map(q => ({ ...q, options: shuffleArray(q.options) }));
+                SALVATION_QUESTION.options = shuffleArray(SALVATION_QUESTION.options);
+                setQuestions(shuffledQuestions);
+                setStats({ money: 100, risk: 50 });
+                setCurrentIndex(0);
+                setIsSalvation(false);
+                setHistory([]);
+                setSalvationUsed(false);
+                setView('playing');
+            };
+
+            const endGame = (finalStats, text, isPass) => {
+                setStats(finalStats);
+                setEndingText(text);
+                setPassed(isPass);
+                setView('certificate');
+            };
+
+            const handleAnswer = (option) => {
+                // --- 1. MODO SALVACIÓN (EL AMPARO) ---
+                if (isSalvation) {
+                    setHistory([...history, { title: SALVATION_QUESTION.title, correct: option.correct }]);
+                    if (option.correct) {
+                        // RESURRECCIÓN: +20k Dinero, -20% Riesgo y CONTINUAR
+                        let recoveredMoney = Math.min(100, stats.money + 20); // Tope 100k
+                        let recoveredRisk = Math.max(0, stats.risk - 20);     // Piso 0%
+
+                        setStats({ money: recoveredMoney, risk: recoveredRisk });
+                        setIsSalvation(false);
+                        alert(option.feedback + "\n\nHas recuperado $20k y reducido el riesgo. ¡El juicio continúa!");
+
+                        // Avanzar a la siguiente pregunta normal (si quedan)
+                        if (currentIndex < questions.length - 1) {
+                             setCurrentIndex(currentIndex + 1);
+                        } else {
+                             // Si murió justo en la última y se salvó
+                             endGame({ money: recoveredMoney, risk: recoveredRisk }, "Sobreviviste gracias al Amparo en el último momento.", true);
+                        }
+                    } else {
+                        // MUERTE DEFINITIVA
+                        endGame({ money: 0, risk: 100 }, fatalEndingText + " ADEMÁS: El Amparo fue negado.", false);
+                    }
+                    return;
+                }
+
+                // --- 2. JUEGO NORMAL ---
+                setHistory([...history, { title: questions[currentIndex].title, correct: option.correct }]);
+                const currentQ = questions[currentIndex];
+                const rule = RULES[currentQ.type] || RULES.CIVIL;
+                
+                let newMoney = stats.money;
+                let newRisk = stats.risk;
+
+                if (option.correct) {
+                    newRisk -= rule.riskReward;
+                } else {
+                    newRisk += rule.riskHit;
+                    newMoney -= rule.moneyHit;
+                }
+                
+                // CANDADOS (CLAMPING)
+                newRisk = Math.max(0, Math.min(100, newRisk)); // Entre 0 y 100
+                newMoney = Math.min(100, newMoney); // Máximo 100 (puede bajar a negativos para el check)
+
+                // CHEQUEO DE MUERTE
+                if ((newMoney <= 0 || newRisk >= 100)) {
+                    if (!salvationUsed) {
+                        // ACTIVAR SALVACIÓN (Primera vez)
+                        setFatalEndingText(currentQ.badEnding);
+                        setSalvationUsed(true);
+                        setIsSalvation(true);
+                        // Ajustar stats visuales al borde del abismo
+                        setStats({ money: Math.max(0, newMoney), risk: Math.min(100, newRisk) });
+                        alert("¡ALERTA CRÍTICA! \n\nTu decisión te ha llevado al borde de la quiebra o la prisión. \n\nSe activa el Protocolo de Emergencia Constitucional. Tienes UNA oportunidad para salvarte.");
+                        return;
+                    } else {
+                        // YA USÓ SALVACIÓN - MUERTE REAL
+                        endGame({ money: Math.max(0, newMoney), risk: Math.min(100, newRisk) }, currentQ.badEnding, false);
+                        return;
+                    }
+                }
+
+                // SOBREVIVIÓ
+                setStats({ money: newMoney, risk: newRisk });
+                alert(option.feedback + (option.correct ? "\n\n✓ Decisión Acertada." : "\n\n✕ Decisión Riesgosa."));
+
+                if (currentIndex < questions.length - 1) {
+                    setCurrentIndex(currentIndex + 1);
+                } else {
+                    endGame({ money: newMoney, risk: newRisk }, "Gestión completada satisfactoriamente. " + (option.correct ? currentQ.goodEnding : currentQ.badEnding), true);
+                }
+            };
+
+            return (
+                <div>
+                    {view === 'intro' && <Intro onStart={startGame} />}
+                    {view === 'playing' && (
+                        <Game 
+                            stats={stats} 
+                            question={isSalvation ? SALVATION_QUESTION : questions[currentIndex]} 
+                            onAnswer={handleAnswer} 
+                            progress={currentIndex}
+                            totalQuestions={questions.length}
+                            isSalvation={isSalvation}
+                        />
+                    )}
+                    {view === 'certificate' && (
+                        <Certificate 
+                            stats={stats} 
+                            studentName={studentName} 
+                            endingText={endingText}
+                            passed={passed}
+                            history={history}
+                        />
+                    )}
+                </div>
+            );
+        };
+
+        const root = ReactDOM.createRoot(document.getElementById('root'));
+        root.render(<App />);
+    </script>
+</body>
+</html>
